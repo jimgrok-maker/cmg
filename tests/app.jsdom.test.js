@@ -332,3 +332,155 @@ test("FAQ renders with the corrected sections and Setup text", { skip }, async (
   assert.doesNotMatch(setup, /coarse shoreline/);
   dom.window.close();
 });
+
+test("windLabel preserves build stamp online and preserves STALE + age when offline refine fails", { skip }, async () => {
+  // Online: after refineWindField finishes, build stamp is still present alongside cell count
+  const { fn } = counting();
+  const { dom: d1, doc: doc1, errs: e1 } = await boot({ "cmg.v1": JSON.stringify({ windSource: "hrrr", waypoints: WPS }) }, fn);
+  doc1.getElementById("openChart").click();
+  await wait(500);
+  const onlineLabel = doc1.getElementById("windLabel").textContent;
+  assert.match(onlineLabel, /cells along track/);
+  assert.match(onlineLabel, /build 0\.3\.24/);
+  assert.deepEqual(e1, []);
+  d1.window.close();
+
+  // Offline with 6h stale center cache and NO saved field: refineWindField fails but STALE + age + build survive
+  const { dom: d2, doc: doc2, errs: e2 } = await boot({
+    "cmg.v1": JSON.stringify({ windSource: "hrrr", waypoints: WPS }),
+    "cmg.wind.cache": JSON.stringify(cell(41.66, -82.82, 6, "hrrr", "erie"))
+  }, async () => { throw new Error("offline"); });
+  doc2.getElementById("openChart").click();
+  await wait(500);
+  const offLabel = doc2.getElementById("windLabel").textContent;
+  assert.match(offLabel, /Offline/);
+  assert.match(offLabel, /6\.0h stale/);
+  assert.match(offLabel, /STALE/);
+  assert.match(offLabel, /no forecast cells along track/);
+  assert.match(offLabel, /build 0\.3\.24/);
+  assert.deepEqual(e2, []);
+  d2.window.close();
+});
+
+test("refreshWind race guard: switching to manual while a slow fetch is in flight ignores stale response", { skip }, async () => {
+  let resolveFetch = null;
+  const slowFetch = () => new Promise((res) => { resolveFetch = res; });
+  const { dom, doc, errs } = await boot({ "cmg.v1": JSON.stringify({ windSource: "hrrr", waypoints: WPS }) }, slowFetch);
+  doc.getElementById("openChart").click();
+  await wait(150);
+  assert.ok(resolveFetch, "fetch is in flight");
+  // Switch to manual while HRRR fetch is still pending
+  const ws = doc.getElementById("windSource");
+  ws.value = "manual"; ws.dispatchEvent(new dom.window.Event("change"));
+  assert.match(doc.getElementById("windLabel").textContent, /^Manual 10 kn FROM 270°/);
+  // Resolve the stale HRRR request -> must NOT overwrite manual mode or windLabel
+  resolveFetch({ ok: true, json: async () => ({ latitude: 41.66, longitude: -82.82, hourly: forecastHours(12, 22, 45) }) });
+  await wait(150);
+  assert.match(doc.getElementById("windLabel").textContent, /^Manual 10 kn FROM 270°/);
+  assert.equal(doc.getElementById("tws").value, "10");
+  assert.deepEqual(errs, []);
+  dom.window.close();
+});
+
+test("routeKey prevents reusing another route's wind field; returning from Setup reuses recent fetch", { skip }, async () => {
+  const { st, fn } = counting();
+  const otherRouteField = {
+    savedAt: Date.now(), source: "hrrr", lakeId: "erie", routeKey: "hrrr|erie|41.53000,-81.72000;41.60000,-81.50000",
+    field: [cell(41.53, -81.72, 0.1, "hrrr", "erie"), cell(41.60, -81.50, 0.1, "hrrr", "erie")]
+  };
+  const { dom, doc, errs } = await boot({
+    "cmg.v1": JSON.stringify({ windSource: "hrrr", waypoints: WPS }),
+    "cmg.wind.field": JSON.stringify(otherRouteField)
+  }, fn);
+  doc.getElementById("openChart").click();
+  await wait(500);
+  assert.ok(st.multi >= 1, "mismatched routeKey triggered fresh route wind fetch");
+  const singleAfterFirstOpen = st.single;
+  // Go to Setup/FAQ and return -> should reuse recent center forecast without another fetch
+  doc.getElementById("editSetup").click();
+  doc.getElementById("openChart").click();
+  await wait(300);
+  assert.equal(st.single, singleAfterFirstOpen, "no redundant center fetch on quick Setup round-trip");
+  assert.deepEqual(errs, []);
+  dom.window.close();
+});
+
+test("drawOffset past forecast horizon does not trigger false windGap warning on main route", { skip }, async () => {
+  const now = Date.now();
+  const p2 = (v) => String(v).padStart(2, "0");
+  const fmtNy = (ms) => {
+    const l = new Date(new Date(ms).toLocaleString("en-US", { timeZone: "America/New_York" }));
+    return `${l.getFullYear()}-${p2(l.getMonth() + 1)}-${p2(l.getDate())}T${p2(l.getHours())}:00`;
+  };
+  // Only cover hours -1..+2: Sandusky -> Kelleys (~5.7 nm at ~5 kn = ~1.1h) fits, while 8 nm offset (~17 nm = ~3.5h) runs past horizon!
+  const times = [-1, 0, 1, 2].map((i) => fmtNy(now + i * 3600e3));
+  const fetchImpl = async (url) => {
+    const u = new URL(url), la = u.searchParams.get("latitude").split(","), lo = u.searchParams.get("longitude").split(",");
+    const one = (i) => ({ latitude: +la[i], longitude: +lo[i], hourly: { time: times, wind_speed_10m: times.map(() => 12), wind_direction_10m: times.map(() => 270), wind_gusts_10m: times.map(() => 14), weather_code: times.map(() => 0) } });
+    return { ok: true, json: async () => (la.length > 1 ? la.map((_, i) => one(i)) : one(0)) };
+  };
+  const { dom, doc, errs } = await boot({ "cmg.v1": JSON.stringify({ windSource: "hrrr", waypoints: WPS }) }, fetchImpl);
+  doc.getElementById("openChart").click();
+  await wait(400);
+  const off = doc.getElementById("offset");
+  off.checked = true; off.dispatchEvent(new dom.window.Event("change"));
+  assert.doesNotMatch(doc.getElementById("routeWarn").textContent, /No HRRR forecast/);
+  assert.deepEqual(errs, []);
+  dom.window.close();
+});
+
+test("loadPrefs validates lakeId/windSource/genericLwl, fmtDeg wraps negative TWD, and sheet toggle works", { skip }, async () => {
+  const { dom, doc, errs } = await boot({
+    "cmg.v1": JSON.stringify({ lakeId: "atlantis", windSource: "bogus", genericLwl: 999, boatId: "generic" })
+  }, async () => { throw new Error("offline"); });
+  assert.equal(doc.getElementById("lake").value, "erie", "invalid lakeId falls back to erie");
+  assert.equal(doc.getElementById("windSource").value, "hrrr", "invalid windSource falls back to hrrr");
+  assert.equal(doc.getElementById("genericLwl").value, "80", "genericLwl clamped on load");
+  assert.ok(doc.getElementById("poi").options.length > 1, "Erie POIs populated after fallback");
+
+  // Negative manual TWD wraps cleanly in windLabel
+  const ws = doc.getElementById("windSource");
+  ws.value = "manual"; ws.dispatchEvent(new dom.window.Event("change"));
+  doc.getElementById("twd").value = "-10";
+  doc.getElementById("twd").dispatchEvent(new dom.window.Event("input"));
+  assert.match(doc.getElementById("windLabel").textContent, /^Manual 10 kn FROM 350°/);
+
+  // Bottom sheet toggle (ui-chrome.js) cycles Expand -> Hide panel -> Show panel -> Expand and resets scrollTop
+  const sheet = doc.getElementById("plannerSheet");
+  const btn = doc.getElementById("sheetToggle");
+  assert.equal(btn.textContent, "Expand");
+  btn.click();
+  assert.equal(sheet.classList.contains("sheet-expanded"), true);
+  assert.equal(btn.textContent, "Hide panel");
+  sheet.scrollTop = 120;
+  btn.click();
+  assert.equal(sheet.classList.contains("sheet-collapsed"), true);
+  assert.equal(sheet.scrollTop, 0, "collapsed sheet resets scrollTop");
+  assert.equal(btn.textContent, "Show panel");
+  assert.equal(btn.getAttribute("aria-expanded"), "false");
+  sheet.querySelector(".sheet-handle-row").click();
+  assert.equal(sheet.classList.contains("sheet-collapsed"), false);
+  assert.equal(btn.textContent, "Expand");
+  assert.equal(btn.getAttribute("aria-expanded"), "true");
+  assert.deepEqual(errs, []);
+  dom.window.close();
+});
+
+test("fast-mode no-go leg shows 100% speed >= 4 kn and single non-duplicate motor warning", { skip }, async () => {
+  const upwindWps = [{ lat: 41.60, lon: -82.30, name: "South" }, { lat: 41.75, lon: -82.30, name: "North" }];
+  const { dom, doc, errs } = await boot({
+    "cmg.v1": JSON.stringify({ windSource: "manual", plan: "fast", motorKn: 6, waypoints: upwindWps })
+  }, async () => { throw new Error("offline"); });
+  doc.getElementById("openChart").click();
+  await wait(300);
+  doc.getElementById("twd").value = "0";
+  doc.getElementById("twd").dispatchEvent(new dom.window.Event("input"));
+  const statsTxt = doc.getElementById("stats").textContent;
+  assert.match(statsTxt, /100%speed ≥ 2 kn/);
+  assert.match(statsTxt, /100%speed ≥ 4 kn/);
+  const warnTxt = doc.getElementById("routeWarn").textContent;
+  assert.match(warnTxt, /No-go on .* motor at 6 kn is included in the P50/);
+  assert.doesNotMatch(warnTxt, /Fastest plan: motor at/, "no duplicate motor warning when all motoring is the no-go leg");
+  assert.deepEqual(errs, []);
+  dom.window.close();
+});

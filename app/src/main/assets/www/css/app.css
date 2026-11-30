@@ -44,7 +44,7 @@ header {
   display: flex;
   align-items: center;
   gap: 0.45rem;
-  padding: 0.5rem 0.65rem;
+  padding: max(0.5rem, env(safe-area-inset-top)) 0.65rem 0.5rem;
   background: var(--bg);
   border-bottom: 1px solid var(--line);
   z-index: 500;
@@ -192,7 +192,7 @@ header button:active {
 .sheet {
   background: var(--surface);
   border-top: 1px solid var(--line);
-  padding: 0.55rem 0.85rem 0.9rem;
+  padding: 0.55rem 0.85rem max(0.9rem, env(safe-area-inset-bottom));
   max-height: 44%;
   overflow: auto;
   flex-shrink: 0;
@@ -213,18 +213,23 @@ header button:active {
 }
 
 .sheet-handle-row {
+  position: sticky;
+  top: -0.55rem;
+  z-index: 5;
+  background: var(--surface);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  margin-bottom: 0.55rem;
-  padding-bottom: 0.35rem;
+  margin: -0.55rem -0.85rem 0.55rem;
+  padding: 0.5rem 0.85rem 0.4rem;
   border-bottom: 1px solid var(--line);
+  cursor: pointer;
 }
 
 .sheet-collapsed .sheet-handle-row {
   margin-bottom: 0;
-  padding-bottom: 0;
+  padding-bottom: 0.35rem;
   border-bottom: 0;
 }
 
@@ -267,7 +272,7 @@ header button:active {
   border-radius: 0;
   box-shadow: none;
   background: var(--bg);
-  padding: 0.85rem 0.9rem 1.4rem;
+  padding: 0.85rem 0.9rem max(1.4rem, env(safe-area-inset-bottom));
 }
 
 .sheet h2 {
@@ -379,6 +384,10 @@ header button:active {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.55rem;
+}
+
+.row-depart {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 .row3 {

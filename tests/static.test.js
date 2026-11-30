@@ -36,7 +36,8 @@ test("Android manifest and MainActivity keep the reviewed and hardened settings"
   for (const s of [
     "shouldOverrideUrlLoading", "onPause", "onResume", "onDestroy",
     "sanitizeFilename", "ClipData.newRawUri", "FLAG_GRANT_READ_URI_PERMISSION", "runOnUiThread",
-    "isAppOrigin", "removeView(webView)", "private Object backCallback", "Api33Back", "OnBackInvokedCallback"
+    "isAppOrigin", "removeView(webView)", "private Object backCallback", "Api33Back", "OnBackInvokedCallback",
+    "setAllowContentAccess(false)"
   ]) assert.ok(act.includes(s), s);
   assert.match(act, /"https"\.equalsIgnoreCase\(scheme\)\s*&&\s*APP_HOST\.equalsIgnoreCase/);
   assert.match(act, /"http"\.equalsIgnoreCase\(scheme\)\s*\|\|\s*"https"\.equalsIgnoreCase\(scheme\)/);
@@ -50,6 +51,9 @@ test("fence.js removed, CSS styles datetime-local, hybrid label updated, CI runs
   assert.doesNotMatch(html, /if VMG < 2 kn/);
   const css = fs.readFileSync(path.join(WWW, "css", "app.css"), "utf8");
   assert.match(css, /input\[type="datetime-local"\]/);
+  assert.match(css, /env\(safe-area-inset-top\)/);
+  assert.match(css, /env\(safe-area-inset-bottom\)/);
+  assert.match(css, /\.row-depart/);
   const ci = fs.readFileSync(path.join(ROOT, ".github", "workflows", "android.yml"), "utf8");
   assert.match(ci, /pull_request:/);
   assert.match(ci, /needs:\s*test/);

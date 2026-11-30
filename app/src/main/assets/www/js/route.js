@@ -182,15 +182,24 @@
     let bsp = CMGPolars.boatSpeed(cls, tws, twa);
     let mode = "sail";
     let hours;
+    let toward;
     if (Math.abs(twa) < NOGO) {
-      bsp = 0; mode = "nogo";
+      mode = "nogo";
       // A no-go leg is never free: fast plan motors it, sail plan is timed as
       // if tacked at the best upwind angle. Zero-distance duplicate legs take 0 h.
-      hours = dist < 1e-9 ? 0 : (fast ? dist / mkn : tackingHours(cls, tws, twa, dist));
+      if (fast) {
+        bsp = mkn;
+        toward = mkn;
+        hours = dist < 1e-9 ? 0 : dist / mkn;
+      } else {
+        bsp = 0;
+        toward = 0;
+        hours = dist < 1e-9 ? 0 : tackingHours(cls, tws, twa, dist);
+      }
     } else {
+      toward = bsp;
       hours = dist < 1e-9 ? 0 : (bsp > 0.15 ? dist / bsp : Infinity);
     }
-    const toward = bsp;
     const motorOffered = toward < 2 || mode === "nogo";
     const land = !segmentWet(a, b, lakeRing, islands);
     return { from:a, to:b, course, dist, twa, bsp, hours, toward, motorOffered, land, mode, motorKn: mkn, color: colorForTwa(twa), twd: twd, tws: tws };

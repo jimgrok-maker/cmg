@@ -5,6 +5,8 @@
   // Hourly refresh interval; a route wind field this old is rebuilt too.
   const FIELD_REFRESH_HOURS = 1;
   const STOP_RESET_MS = 5 * 60 * 1000;
+  const WIND_REUSE_MS = 5 * 60 * 1000;
+  const VALID_SOURCES = { hrrr: true, gfs: true, ecmwf: true, manual: true };
   const state = {
     lakeId: "erie", windSource: "hrrr", boatId: "mac26x", genericLwl: 23,
     magnetic: false, hybrid: false, offset: false, motorKn: 4, plan: "sail", tws: 10, twd: 270,
@@ -18,6 +20,10 @@
   let windGap = false;
   let fieldStale = false; // set after a good fetch when the route field is due for a rebuild
   let windOffline = false;
+  let windFetchFailed = false;
+  let windFetchSeq = 0;
+  let lastWindRefreshMs = 0;
+  let fieldNote = "";
   let appliedLakeId = null;
 
   function buildStamp() {
@@ -48,10 +54,10 @@
   function loadPrefs() {
     try {
       const p = JSON.parse(localStorage.getItem(STORE) || "{}");
-      if (p.lakeId) state.lakeId = p.lakeId;
+      if (p.lakeId) state.lakeId = (typeof CMGLakeById === "function") ? CMGLakeById(p.lakeId).id : p.lakeId;
       if (p.boatId) state.boatId = p.boatId;
-      if (p.genericLwl) state.genericLwl = p.genericLwl;
-      if (p.windSource) state.windSource = p.windSource;
+      if (p.genericLwl != null) state.genericLwl = CMGPolars.genericClass(p.genericLwl).lwl;
+      if (p.windSource && VALID_SOURCES[p.windSource]) state.windSource = p.windSource;
       if (typeof p.magnetic === "boolean") state.magnetic = p.magnetic;
       if (p.motorKn >= 2 && p.motorKn <= 8) state.motorKn = p.motorKn;
       if (p.plan === "fast" || p.plan === "sail") state.plan = p.plan;
@@ -92,10 +98,15 @@
     const m = Math.round(h * 60);
     return Math.floor(m / 60) + "h " + String(m % 60).padStart(2, "0") + "m";
   }
+  function fmtDeg(deg) {
+    const n = isFinite(deg) ? deg : 0;
+    const w = CMGGeo.wrap360(Math.round(CMGGeo.wrap360(n)));
+    return String(w).padStart(3, "0");
+  }
   function fmtCrs(trueDeg) {
     const varW = (isFinite(lake().variationW) && lake().variationW > 0) ? lake().variationW : 0;
     const d = state.magnetic ? CMGGeo.wrap360(trueDeg + varW) : trueDeg;
-    return String(Math.round(d)).padStart(3, "0") + "\u00b0" + (state.magnetic ? "M" : "T");
+    return fmtDeg(d) + "\u00b0" + (state.magnetic ? "M" : "T");
   }
   function clockMs() { return state.departMs || Date.now(); }
   function toLocalInput(ms) {
@@ -179,6 +190,7 @@
     }
   }
   function onFix(pos) {
+    if (!pos || !pos.coords || !isFinite(pos.coords.latitude) || !isFinite(pos.coords.longitude)) return;
     const lat = pos.coords.latitude, lon = pos.coords.longitude;
     const ts = isFinite(pos.timestamp) ? pos.timestamp : Date.now();
     let kn = null;
@@ -292,9 +304,14 @@
     map.setView(Ldef.center, Ldef.zoom);
     ensureTrackLine();
   }
+  function invalidateRouteField() {
+    state.windField = null;
+    fieldNote = "";
+    if (CMGWind.clearField) CMGWind.clearField();
+  }
   function addWp(pt) {
     state.waypoints.push({ lat: pt.lat, lon: pt.lon, name: pt.name || ("Mark " + (state.waypoints.length + 1)) });
-    state.windField = null;
+    invalidateRouteField();
     save();
     drawWaypoints(); renderWpList(); compute();
   }
@@ -311,7 +328,7 @@
       const d = document.createElement("div"); d.className = "wp";
       const sp = document.createElement("span"); sp.textContent = (i+1) + " \u00b7 " + w.name; d.appendChild(sp);
       const rm = document.createElement("button"); rm.className = "ghost"; rm.textContent = "remove";
-      rm.onclick = function () { state.waypoints.splice(i, 1); state.windField = null; save(); drawWaypoints(); renderWpList(); compute(); };
+      rm.onclick = function () { state.waypoints.splice(i, 1); invalidateRouteField(); save(); drawWaypoints(); renderWpList(); updateWindLabel(); compute(); };
       d.appendChild(rm); box.appendChild(d);
     });
   }
@@ -320,11 +337,12 @@
     routeLayer.clearLayers();
     if (!rt) return;
     rt.segs.forEach(function (s) {
+      const isMotored = s.mode === "motor" || (state.plan === "fast" && s.mode === "nogo");
       L.polyline([[s.from.lat, s.from.lon], [s.to.lat, s.to.lon]], { color:s.color, weight:(s.land||s.mode==="nogo")?3:5, dashArray:(s.land||s.mode==="nogo")?"8 7":null, opacity:0.95 })
         .addTo(routeLayer).bindTooltip(
           fmtCrs(s.course) + " \u00b7 " + s.dist.toFixed(2) + " nm \u00b7 TWA " + Math.round(s.twa) + "\u00b0 \u00b7 " +
-          (s.mode==="motor" ? "motor " + (s.motorKn || CMGRoute.MOTOR_KN) + " kn" : s.bsp.toFixed(1)+" kn") +
-          (s.twd != null ? " \u00b7 wind FROM " + String(Math.round(s.twd)).padStart(3,"0") + "\u00b0" : "")
+          (isMotored ? "motor " + (s.motorKn || CMGRoute.MOTOR_KN) + " kn" : s.bsp.toFixed(1)+" kn") +
+          (s.twd != null ? " \u00b7 wind FROM " + fmtDeg(s.twd) + "\u00b0" : "")
         );
     });
   }
@@ -373,10 +391,6 @@
     if (!tail || CMGGeo.haversineNm(tail, last) > 1) pts.push({ lat: last.lat, lon: last.lon });
     return pts.slice(0, 12);
   }
-  function setWindLine(cur, extra) {
-    const base = String(cur || "").split(" \u00b7 ")[0];
-    return extra ? base + " \u00b7 " + extra : base;
-  }
   function updatePolarDelta() {
     const el = document.getElementById("polarDelta");
     if (!el) return;
@@ -398,23 +412,26 @@
     if (pts.length < 2) return;
     fieldBusy = true; fieldPending = false; fieldStale = false;
     const key = fieldKey();
-    const el = document.getElementById("windLabel");
-    if (el) el.textContent = setWindLine(el.textContent, "sampling " + pts.length + " cells\u2026");
+    fieldNote = "sampling " + pts.length + " cells\u2026";
+    updateWindLabel();
     try {
-      const field = await CMGWind.fetchMany(pts, state.windSource, lake().tz, state.lakeId);
+      const field = await CMGWind.fetchMany(pts, state.windSource, lake().tz, state.lakeId, key);
       // Marks, lake or source changed while this was in flight: the field
       // belongs to an old route, so drop it.
-      if (key !== fieldKey()) { fieldPending = true; }
-      else if (field && field.length && (field.length >= pts.length || !state.windField || !state.windField.length)) {
+      if (key !== fieldKey()) {
+        fieldPending = true;
+      } else if (field && field.length && (field.length >= pts.length || !state.windField || !state.windField.length)) {
         state.windField = field;
+        fieldNote = field.length + " cells along track";
         compute(true);
-        if (el) el.textContent = setWindLine(el.textContent, field.length + " cells along track");
-      } else if (el) {
+        updateWindLabel();
+      } else {
         // Fetch failed or came back short: keep the saved field and show its age.
         const age = CMGWind.fieldAgeHours(state.windField);
-        el.textContent = setWindLine(el.textContent, age != null
+        fieldNote = age != null
           ? "kept saved route wind (" + age.toFixed(1) + "h old" + (age > STALE_FIELD_HOURS ? ", STALE" : "") + ")"
-          : "no forecast cells along track");
+          : "no forecast cells along track";
+        updateWindLabel();
       }
     } catch (e) {}
     fieldBusy = false;
@@ -434,9 +451,9 @@
     const to = CMGGeo.wrap360(from + 180);
     const when = hours < 0.05 ? (Math.abs(clockMs() - Date.now()) < 120000 ? "now" : "dep") : "+" + Math.round(hours) + "h";
     const gust = (w.gust != null && isFinite(w.gust)) ? " G" + Math.round(w.gust) : "";
-    const lab = when + " FROM " + String(Math.round(from)).padStart(3,"0") + "\u00b0" + gust;
+    const lab = when + " FROM " + fmtDeg(from) + "\u00b0" + gust;
     const tip = lab + (w.tws != null ? " \u00b7 " + Number(w.tws).toFixed(0) + " kn" : "") +
-      " \u00b7 blowing toward " + String(Math.round(to)).padStart(3,"0") + "\u00b0" +
+      " \u00b7 blowing toward " + fmtDeg(to) + "\u00b0" +
       (w.clock ? " \u00b7 " + String(w.clock).slice(11,16) : "");
     const html = '<div class="wind-stack">' + windBarbSvg(to) + '<div class="wind-lab">' + lab + "</div></div>";
     L.marker([lat, lon], {
@@ -573,8 +590,10 @@
     }
     windGap = false;
     const rt = CMGRoute.buildRoute(state.waypoints, boat(), state.tws, state.twd, state.lakeRing, state.islands, state.hybrid, windAtHours, state.motorKn, state.plan);
+    const routeWindGap = windGap;
     state.route = rt; publishRoute(rt); drawRoute(rt); drawWindArrows(rt);
     drawOffset(rt);
+    windGap = routeWindGap;
     const avg = (isFinite(rt.tHours) && rt.tHours > 0) ? (rt.totalNm / rt.tHours) : 0;
     setHud(avg ? avg.toFixed(1) : "\u2014", fmtHrs(rt.tHours));
     out.innerHTML =
@@ -586,7 +605,8 @@
       '<div class="stat"><b>' + (rt.motorUsed ? "yes" : "no") + '</b><span>motor used</span></div>';
     const warn = [];
     if (rt.landHit) warn.push("A leg crosses land or an island \u2014 add a waypoint.");
-    if (rt.nogoHit && (rt.nogoNm||0) >= 0.2) {
+    const nogoShown = rt.nogoHit && (rt.nogoNm || 0) >= 0.2;
+    if (nogoShown) {
       if (state.plan === "fast") warn.push("No-go on " + rt.nogoNm.toFixed(1) + " nm \u2014 dashed, cannot sail. " + fmtHrs(rt.nogoNm / state.motorKn) + " motor at " + state.motorKn + " kn is included in the P50.");
       else warn.push("No-go on " + rt.nogoNm.toFixed(1) + " nm \u2014 dashed (no clear tacks found). Timed in the P50 as if tacked at the best upwind angle; add marks to plan the tacks.");
     }
@@ -594,7 +614,10 @@
     if (windGap) warn.push("No " + state.windSource.toUpperCase() + " forecast for part of this trip (beyond the model horizon or missing hours) \u2014 those legs use the TWS/TWD fields.");
     if (rt.motorUsed) {
       if (state.plan === "fast") {
-        warn.push("Fastest plan: motor at " + state.motorKn + " kn used on " + (rt.motorNm || 0).toFixed(1) + " nm where motoring is faster.");
+        const extraMotorNm = Math.max(0, (rt.motorNm || 0) - (nogoShown ? (rt.nogoNm || 0) : 0));
+        if (extraMotorNm >= 0.05 || !nogoShown) {
+          warn.push("Fastest plan: motor at " + state.motorKn + " kn used on " + (rt.motorNm || 0).toFixed(1) + " nm where motoring is faster.");
+        }
       } else if (state.hybrid) {
         warn.push("Boat speed < 2 kn or no-go on a leg; motor at " + state.motorKn + " kn used in hybrid compare.");
       }
@@ -610,11 +633,19 @@
     if (!el) return;
     const src = state.windSource;
     if (src === "manual") {
-      el.textContent = "Manual " + state.tws + " kn FROM " + String(Math.round(state.twd)).padStart(3, "0") + "\u00b0 \u00b7 " + buildStamp();
+      el.textContent = "Manual " + state.tws + " kn FROM " + fmtDeg(state.twd) + "\u00b0 \u00b7 " + buildStamp();
       return;
     }
     const pack = state.windPack;
-    if (!pack) return;
+    if (!pack) {
+      if (windFetchFailed) {
+        const parts = ["Wind fetch failed \u2014 using manual"];
+        if (fieldNote) parts.push(fieldNote);
+        parts.push(buildStamp());
+        el.textContent = parts.join(" \u00b7 ");
+      }
+      return;
+    }
     const sample = CMGWind.atTime(pack, clockMs());
     if (sample && sample.tws != null) {
       state.tws = sample.tws; state.twd = sample.twd;
@@ -626,35 +657,43 @@
     if (windOffline) {
       const ageH = pack.fetchedAt ? (Date.now() - pack.fetchedAt) / 3600000 : null;
       const age = ageH != null ? ageH.toFixed(1) + "h stale" : "cached";
-      let txt = "Offline " + state.tws.toFixed(0) + " kn FROM " + String(Math.round(state.twd)).padStart(3, "0") + "\u00b0 \u00b7 " + age;
+      const parts = ["Offline " + state.tws.toFixed(0) + " kn FROM " + fmtDeg(state.twd) + "\u00b0", age];
       if (ageH != null && ageH > STALE_FIELD_HOURS) {
-        txt += " \u00b7 STALE \u2014 too old to trust, refresh when a connection is back";
+        parts.push("STALE \u2014 too old to trust, refresh when a connection is back");
       }
-      const extra = windAgeText();
-      if (extra) txt += " \u00b7 " + extra;
-      txt += " \u00b7 " + buildStamp();
-      el.textContent = txt;
+      const extra = fieldNote || windAgeText();
+      if (extra) parts.push(extra);
+      parts.push(buildStamp());
+      el.textContent = parts.join(" \u00b7 ");
       return;
     }
+    const parts = [];
     if (sample && sample.tws != null) {
       const leave = Math.abs(clockMs() - Date.now()) < 120000 ? "now" : "at leave";
-      el.textContent = src.toUpperCase() + " " + sample.tws.toFixed(0) + " kn FROM " +
-        String(Math.round(sample.twd)).padStart(3, "0") + "\u00b0 " + leave + " @ " + (sample.time || "").slice(11, 16) +
-        " \u00b7 " + buildStamp();
+      parts.push(src.toUpperCase() + " " + sample.tws.toFixed(0) + " kn FROM " +
+        fmtDeg(sample.twd) + "\u00b0 " + leave + " @ " + (sample.time || "").slice(11, 16));
     } else {
-      el.textContent = src.toUpperCase() + " has no forecast near the departure time \u2014 using TWS/TWD fields \u00b7 " + buildStamp();
+      parts.push(src.toUpperCase() + " has no forecast near the departure time \u2014 using TWS/TWD fields");
     }
+    if (fieldNote) parts.push(fieldNote);
+    parts.push(buildStamp());
+    el.textContent = parts.join(" \u00b7 ");
   }
   function filterSavedField(saved, opts) {
     if (!saved || !Array.isArray(saved.field) || !saved.field.length) return null;
     if (saved.source && opts.source && saved.source !== opts.source) return null;
     if (saved.lakeId && opts.lakeId && saved.lakeId !== opts.lakeId) return null;
+    if (saved.routeKey && opts.routeKey && saved.routeKey !== opts.routeKey) return null;
     const valid = saved.field.filter(function (p) { return CMGWind.packMatches(p, opts); });
     return valid.length ? valid : null;
   }
   async function refreshWind() {
+    const reqId = ++windFetchSeq;
     const src = state.windSource;
+    const lid = state.lakeId;
     const el = document.getElementById("windLabel");
+    fieldNote = "";
+    windFetchFailed = false;
     if (src === "manual") {
       windOffline = false;
       updateWindLabel();
@@ -664,24 +703,31 @@
     const ctr = windRefPoint();
     if (el) el.textContent = "Fetching " + src + "\u2026";
     try {
-      const pack = await CMGWind.fetchForecast(ctr.lat, ctr.lon, src, lake().tz, state.lakeId);
+      const pack = await CMGWind.fetchForecast(ctr.lat, ctr.lon, src, lake().tz, lid);
+      if (reqId !== windFetchSeq || state.windSource !== src || state.lakeId !== lid) return;
       windOffline = false;
+      windFetchFailed = false;
+      lastWindRefreshMs = Date.now();
       state.windPack = pack;
       fieldStale = CMGWind.fieldNeedsRefresh(state.windField, FIELD_REFRESH_HOURS * 0.9);
       updateWindLabel();
     } catch (e) {
-      const opts = { source: src, lakeId: state.lakeId, lat: ctr.lat, lon: ctr.lon };
+      if (reqId !== windFetchSeq || state.windSource !== src || state.lakeId !== lid) return;
+      lastWindRefreshMs = 0;
+      const opts = { source: src, lakeId: lid, lat: ctr.lat, lon: ctr.lon, routeKey: fieldKey() };
       const cached = CMGWind.loadCache();
       const validField = filterSavedField(CMGWind.loadField && CMGWind.loadField(), opts);
       state.windField = validField;
       if (cached && CMGWind.packMatches(cached, opts)) {
         windOffline = true;
+        windFetchFailed = false;
         state.windPack = cached;
         updateWindLabel();
       } else {
         windOffline = false;
+        windFetchFailed = true;
         state.windPack = null;
-        if (el) el.textContent = "Wind fetch failed \u2014 using manual \u00b7 " + buildStamp();
+        updateWindLabel();
       }
     }
     compute();
@@ -699,7 +745,7 @@
       const n = document.createElement("div");
       n.id = "tileNote";
       n.className = "chip";
-      n.style.cssText = "position:absolute;z-index:500;left:8px;right:8px;top:8px";
+      n.style.cssText = "position:absolute;z-index:600;left:54px;right:8px;top:10px;margin:0";
       n.textContent = "Map tiles need a connection. Marks and the fence still work.";
       document.getElementById("mapWrap").appendChild(n);
     });
@@ -715,8 +761,10 @@
   }
   function changeLake(id) {
     if (!id) return;
-    state.lakeId = id;
-    state.waypoints = []; state.windField = null; state.windPack = null; windOffline = false;
+    windFetchSeq++;
+    state.lakeId = (typeof CMGLakeById === "function") ? CMGLakeById(id).id : id;
+    state.waypoints = []; state.windPack = null; windOffline = false; windFetchFailed = false; lastWindRefreshMs = 0;
+    invalidateRouteField();
     movingSince = null; stoppedSince = null;
     save();
     clearRouteUi();
@@ -728,10 +776,11 @@
       state.windField = null;
       state.windPack = null;
       windOffline = false;
+      windFetchFailed = false;
       return;
     }
     const ctr = windRefPoint();
-    const opts = { source: state.windSource, lakeId: state.lakeId, lat: ctr.lat, lon: ctr.lon };
+    const opts = { source: state.windSource, lakeId: state.lakeId, lat: ctr.lat, lon: ctr.lon, routeKey: fieldKey() };
     const saved = CMGWind.loadField && CMGWind.loadField();
     state.windField = filterSavedField(saved, opts);
     // The saved field is only a starting point. openChart() calls
@@ -758,10 +807,22 @@
       requestAnimationFrame(function () {
         initMap();
         if (appliedLakeId !== state.lakeId) applyLake();
-        resizeMap(); drawWaypoints(); renderWpList(); startGps(); restoreField();
-        if (state.windSource === "manual") stopRefreshTimer();
-        else startRefreshTimer();
-        refreshWind();
+        resizeMap(); drawWaypoints(); renderWpList(); startGps();
+        if (state.windSource === "manual") {
+          stopRefreshTimer();
+          restoreField();
+          refreshWind();
+          return;
+        }
+        startRefreshTimer();
+        const needRefresh = windOffline || !state.windPack || (Date.now() - lastWindRefreshMs) >= WIND_REUSE_MS;
+        if (needRefresh) {
+          restoreField();
+          refreshWind();
+        } else {
+          updateWindLabel();
+          compute(true);
+        }
       });
     });
   }
@@ -802,10 +863,14 @@
       compute(true);
     };
     document.getElementById("windSource").onchange = function (e) {
-      state.windSource = e.target.value;
+      windFetchSeq++;
+      state.windSource = VALID_SOURCES[e.target.value] ? e.target.value : "hrrr";
       state.windField = null;
       state.windPack = null;
       windOffline = false;
+      windFetchFailed = false;
+      lastWindRefreshMs = 0;
+      fieldNote = "";
       save();
       if (state.windSource === "manual") {
         stopRefreshTimer();
@@ -830,7 +895,7 @@
     };
     document.getElementById("hybrid").onchange = function (e) { state.hybrid = e.target.checked; compute(true); };
     document.getElementById("offset").onchange = function (e) { state.offset = e.target.checked; compute(true); };
-    document.getElementById("clearWp").onclick = function () { state.waypoints = []; state.windField = null; save(); drawWaypoints(); renderWpList(); compute(); };
+    document.getElementById("clearWp").onclick = function () { state.waypoints = []; invalidateRouteField(); save(); drawWaypoints(); renderWpList(); updateWindLabel(); compute(); };
     document.getElementById("clearTrack").onclick = clearTrack;
     document.getElementById("tws").value = state.tws;
     document.getElementById("twd").value = state.twd;

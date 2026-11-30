@@ -164,6 +164,7 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setGeolocationEnabled(true);
         s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
 
         webView.addJavascriptInterface(new CmBridge(), "CMGNative");
         webView.loadUrl("https://" + APP_HOST + "/assets/www/index.html");
