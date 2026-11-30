@@ -1,7 +1,7 @@
 (function (w) {
   // Build stamp: shown in the wind label so a sideloaded APK can be told
   // apart from older ones without opening DevTools.
-  const BUILD = "0.3.23"; // keep in sync with versionName in app/build.gradle.kts (checked by tests)
+  const BUILD = "0.3.24"; // keep in sync with versionName in app/build.gradle.kts (checked by tests)
   const KEY = "cmg.wind.cache";
   const FIELD_KEY = "cmg.wind.field";
   const FETCH_TIMEOUT_MS = 12000;
@@ -68,7 +68,7 @@
     try { localStorage.setItem(KEY, JSON.stringify(pack)); } catch (e) {}
     return pack;
   }
-  async function fetchMany(points, source, tz, lakeId) {
+  async function fetchMany(points, source, tz, lakeId, routeKey) {
     const pts = (points || []).slice(0, 12);
     if (!pts.length) return [];
     // Index each returned pack by its requested position in a sparse slots
@@ -76,6 +76,7 @@
     // actually covered even when the API returns fewer points than asked.
     const slots = new Array(pts.length).fill(null);
     let batchOk = false;
+    let batchItems = 0;
     try {
       const lats = pts.map(function (p) { return p.lat.toFixed(4); }).join(",");
       const lons = pts.map(function (p) { return p.lon.toFixed(4); }).join(",");
@@ -84,6 +85,7 @@
         batchOk = true;
         const data = await res.json();
         const list = Array.isArray(data) ? data : [data];
+        batchItems = list.length;
         list.forEach(function (d, i) {
           if (i >= pts.length || d == null) return;
           // Open-Meteo echoes the requested coordinate on multi-point calls;
@@ -98,12 +100,14 @@
         });
       }
     } catch (e) {}
-    // If the batch fetch itself failed (offline / timeout / HTTP error),
+    // If the batch fetch itself failed (offline / timeout / HTTP error), or
+    // returned entries that were all-null (retired/out-of-coverage model),
     // skip the up-to-12 sequential retries.
-    if (!batchOk) return [];
     const have = slots.filter(Boolean);
+    if (!batchOk || (batchItems > 0 && have.length === 0)) return [];
+    const meta = { source: source, lakeId: lakeId, routeKey: routeKey };
     if (have.length >= pts.length) {
-      saveField(have, { source: source, lakeId: lakeId });
+      saveField(have, meta);
       return have;
     }
     const out = have.slice();
@@ -111,7 +115,7 @@
       if (slots[i]) continue; // this waypoint already has its cell
       try { out.push(await fetchSingle(pts[i].lat, pts[i].lon, source, tz, lakeId)); } catch (e) {}
     }
-    if (out.length) saveField(out, { source: source, lakeId: lakeId });
+    if (out.length) saveField(out, meta);
     return out;
   }
   function saveField(field, meta) {
@@ -125,8 +129,12 @@
       const payload = { savedAt: Date.now(), field: clean };
       if (src) payload.source = src;
       if (lid) payload.lakeId = lid;
+      if (meta && meta.routeKey) payload.routeKey = meta.routeKey;
       localStorage.setItem(FIELD_KEY, JSON.stringify(payload));
     } catch (e) {}
+  }
+  function clearField() {
+    try { localStorage.removeItem(FIELD_KEY); } catch (e) {}
   }
   function loadField() {
     try {
@@ -283,5 +291,5 @@
     const pack = nearestPack(field, lat, lon, opts);
     return pack ? atTime(pack, whenMs) : null;
   }
-  w.CMGWind = { BUILD: BUILD, MAX_GAP_H, MAX_PACK_DIST_NM, FETCH_TIMEOUT_MS, modelParam, parsePackTime, fetchForecast, fetchMany, loadCache, loadField, saveField, ageHours, fieldAgeHours, fieldNeedsRefresh, atTime, outOfRange, hasData, packMatches, atPlace, nearestPack };
+  w.CMGWind = { BUILD: BUILD, MAX_GAP_H, MAX_PACK_DIST_NM, FETCH_TIMEOUT_MS, modelParam, parsePackTime, fetchForecast, fetchMany, loadCache, loadField, saveField, clearField, ageHours, fieldAgeHours, fieldNeedsRefresh, atTime, outOfRange, hasData, packMatches, atPlace, nearestPack };
 })(window);

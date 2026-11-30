@@ -121,6 +121,9 @@ test("fast plan skips zig-zag tacks when direct motoring is faster and sets moto
   const fast = route([a, b], 10, 0, { plan: "fast", motor: 6 });
   assert.equal(fast.points.length, 2, "no unnecessary zig-zag tacks");
   assert.equal(fast.motorUsed, true, "fast-mode no-go leg sets motorUsed");
+  assert.equal(fast.segs[0].bsp, 6, "fast-mode no-go leg reports motor speed");
+  assert.equal(fast.pctVmg2, 100, "motoring at 6 kn counts as >= 2 kn");
+  assert.equal(fast.pctVmg4, 100, "motoring at 6 kn counts as >= 4 kn");
   assert.ok(fast.motorNm > 8 && Math.abs(fast.tHours - fast.totalNm / 6) < 0.05);
   // Dead upwind, 18 kn wind, 2 kn motor: tacking VMG > 2 kn -> still generates tacks
   const slowMotor = route([a, b], 18, 0, { plan: "fast", motor: 2 });

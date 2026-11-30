@@ -97,15 +97,31 @@ test("fetchMany back-fill does not overwrite cmg.wind.cache and tags source + la
   const { ctx, store } = load({ fetch });
   const origCenter = { fetchedAt: Date.now(), source: "hrrr", lakeId: "erie", lat: 41.66, lon: -82.82, tz, hourly: { time: ["2026-07-04T12:00"], tws: [7], twd: [180], gust: [null], code: [0] } };
   store["cmg.wind.cache"] = JSON.stringify(origCenter);
-  const field = await ctx.CMGWind.fetchMany([{ lat: 41.5, lon: -82.7 }, { lat: 41.6, lon: -82.8 }], "gfs", tz, "erie");
+  const field = await ctx.CMGWind.fetchMany([{ lat: 41.5, lon: -82.7 }, { lat: 41.6, lon: -82.8 }], "gfs", tz, "erie", "gfs|erie|r1");
   assert.equal(field.length, 2);
   assert.equal(sawSignal, true, "AbortController signal passed to fetch");
   assert.equal(JSON.parse(store["cmg.wind.cache"]).hourly.tws[0], 7, "center cache untouched by back-fill");
   const saved = ctx.CMGWind.loadField();
   assert.equal(saved.source, "gfs");
   assert.equal(saved.lakeId, "erie");
+  assert.equal(saved.routeKey, "gfs|erie|r1");
   assert.equal(saved.field[0].lakeId, "erie");
   assert.equal(saved.field[1].lakeId, "erie");
+  ctx.CMGWind.clearField();
+  assert.equal(ctx.CMGWind.loadField(), null, "clearField removes saved route field");
+});
+
+test("fetchMany skips sequential retries when HTTP 200 batch returns all-null wind", async () => {
+  let calls = 0;
+  const fetch = async () => {
+    calls++;
+    return { ok: true, json: async () => [{ latitude: 41.5, longitude: -82.7, hourly: { time: ["2026-07-04T12:00"], wind_speed_10m: [null], wind_direction_10m: [null], wind_gusts_10m: [null], weather_code: [null] } }] };
+  };
+  const { ctx } = load({ fetch });
+  const pts = Array.from({ length: 6 }, (_, i) => ({ lat: 41.5 + i * 0.02, lon: -82.7 }));
+  const out = await ctx.CMGWind.fetchMany(pts, "ecmwf", tz, "erie");
+  assert.equal(out.length, 0);
+  assert.equal(calls, 1, "all-null batch skips sequential retries");
 });
 
 test("packMatches and nearestPack enforce source, lakeId, and max distance", () => {
