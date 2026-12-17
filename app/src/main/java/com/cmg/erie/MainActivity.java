@@ -165,6 +165,9 @@ public class MainActivity extends Activity {
         s.setGeolocationEnabled(true);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
+        // OSM tile policy asks apps to identify themselves in the User-Agent.
+        s.setUserAgentString(s.getUserAgentString() + " CMG/" + appVersion()
+                + " (+https://github.com/jimgrok-maker/cmg)");
 
         webView.addJavascriptInterface(new CmBridge(), "CMGNative");
         webView.loadUrl("https://" + APP_HOST + "/assets/www/index.html");
@@ -206,6 +209,14 @@ public class MainActivity extends Activity {
             webView = null;
         }
         super.onDestroy();
+    }
+
+    private String appVersion() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            return "unknown";
+        }
     }
 
     private boolean locationGranted() {
