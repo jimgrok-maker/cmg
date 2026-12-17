@@ -25,7 +25,9 @@ test("BUILD stamp and README match versionName and versionCode", () => {
   const readme = fs.readFileSync(path.join(ROOT, "README.md"), "utf8");
   assert.ok(readme.includes("`" + ver + "`"), "README versionName");
   assert.ok(readme.includes("`versionCode` " + code), "README versionCode");
-  assert.ok(readme.includes(`cmg-${ver}-debug.apk`), "README apk filename");
+  assert.ok(readme.includes(`cmg-${ver}.apk`), "README release apk filename");
+  assert.match(readme, /github\.com\/jimgrok-maker\/cmg\/releases/, "README points at GitHub Releases");
+  assert.match(readme, /Uninstall the old CMG once/, "README explains the one-time uninstall");
 });
 
 test("Android manifest and MainActivity keep the reviewed and hardened settings", () => {
@@ -73,4 +75,25 @@ test("exported GPX has the GPX 1.1 route structure", () => {
   const pts = xml.match(/<rtept lat="-?\d+\.\d{6}" lon="-?\d+\.\d{6}"><name>[^<]*<\/name><\/rtept>/g);
   assert.equal(pts.length, rt.points.length);
   assert.ok(xml.trim().endsWith("</rte>\n</gpx>".trim()));
+});
+
+test("licenses, attribution, tile policy and release signing are in place", () => {
+  const lic = fs.readFileSync(path.join(ROOT, "LICENSE"), "utf8");
+  assert.match(lic, /GNU GENERAL PUBLIC LICENSE\s+Version 3, 29 June 2007/);
+  const leaflet = fs.readFileSync(path.join(WWW, "vendor", "leaflet", "LICENSE"), "utf8");
+  assert.match(leaflet, /BSD 2-Clause License/);
+  const readme = fs.readFileSync(path.join(ROOT, "README.md"), "utf8");
+  for (const s of ["GNU General Public License v3.0", "OpenStreetMap contributors", "CC BY 4.0", "non-commercial", "## Privacy", "## How to use"]) assert.ok(readme.includes(s), s);
+  const app = fs.readFileSync(path.join(WWW, "js", "app.js"), "utf8");
+  assert.ok(app.includes('"https://tile.openstreetmap.org/{z}/{x}/{y}.png"'), "single OSM tile host");
+  assert.doesNotMatch(app, /\{s\}\.tile\.openstreetmap/);
+  assert.match(app, /OpenStreetMap<\/a> contributors/);
+  assert.match(app, /Open-Meteo<\/a> \(CC BY 4\.0\)/);
+  const act = fs.readFileSync(path.join(ROOT, "app", "src", "main", "java", "com", "cmg", "erie", "MainActivity.java"), "utf8");
+  assert.match(act, /setUserAgentString\(s\.getUserAgentString\(\) \+ " CMG\//);
+  const gradle = fs.readFileSync(path.join(ROOT, "app", "build.gradle.kts"), "utf8");
+  for (const v of ["CMG_KEYSTORE_FILE", "CMG_KEYSTORE_PASSWORD", "CMG_KEY_ALIAS", "CMG_KEY_PASSWORD"]) assert.ok(gradle.includes('System.getenv("' + v + '")'), v);
+  assert.doesNotMatch(gradle, /signingConfig = signingConfigs\.getByName\("debug"\)/, "release no longer borrows the debug key");
+  assert.match(gradle, /isMinifyEnabled = false/);
+  for (const f of fs.readdirSync(ROOT)) assert.ok(!/\.(jks|keystore|p12)$/i.test(f), "no keystore committed: " + f);
 });

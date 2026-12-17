@@ -35,7 +35,13 @@
     return { id: state.lakeId || "erie", name: "Lake Erie", center: [41.66, -82.82], zoom: 9, variationW: 7.6, tz: "America/New_York", ring: [] };
   }
   function poisHere() { return (window.CMG_POIS || []).filter(function (p) { return p.lake === state.lakeId; }); }
-  function islandsHere() { return state.lakeId === "erie" ? (window.CMG_ISLANDS || []) : []; }
+  function islandsHere() {
+    // Every water has OpenStreetMap islands: Erie's in data/islands.js, the
+    // others in data/shore-<id>.js (lake.islands).
+    const L = lake();
+    if (Array.isArray(L.islands)) return L.islands;
+    return L.id === "erie" ? (window.CMG_ISLANDS || []) : [];
+  }
   function boat() {
     if (state.boatId === "generic") return CMGPolars.genericClass(state.genericLwl);
     // A saved boat id that no longer exists (renamed/removed class) must not
@@ -737,8 +743,11 @@
     const Ldef = lake();
     map = L.map("map", { zoomControl: true, fadeAnimation: false }).setView(Ldef.center, Ldef.zoom);
     window.CMGMap = map;
-    const tiles = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 16, attribution: "&copy; OpenStreetMap", updateWhenIdle: false, keepBuffer: 2
+    // OSMF tile policy: the single tile.openstreetmap.org host (no a/b/c
+    // subdomains), visible "© OpenStreetMap contributors" attribution.
+    const tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 16, updateWhenIdle: false, keepBuffer: 2,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · Wind: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0)'
     }).addTo(map);
     tiles.on("tileerror", function () {
       if (document.getElementById("tileNote")) return;
@@ -826,7 +835,35 @@
       });
     });
   }
+  // First-launch safety notice: must be acknowledged once (remembered in
+  // localStorage); the FAQ can show it again.
+  const SAFETY_KEY = "cmg.safety.ack.v1";
+  function safetyAcked() {
+    try { return localStorage.getItem(SAFETY_KEY) === "1"; } catch (e) { return false; }
+  }
+  function showSafety(on) {
+    const el = document.getElementById("safetyNotice");
+    if (el) el.classList.toggle("hidden", !on);
+    if (on) { const b = document.getElementById("safetyAck"); if (b && b.focus) b.focus(); }
+  }
+  function bindSafety() {
+    const ack = document.getElementById("safetyAck");
+    if (ack) ack.onclick = function () {
+      try { localStorage.setItem(SAFETY_KEY, "1"); } catch (e) {}
+      showSafety(false);
+    };
+    const again = document.getElementById("showSafety");
+    if (again) again.onclick = function () { showSafety(true); };
+    showSafety(!safetyAcked());
+  }
   window.CMGOnBack = function () {
+    const notice = document.getElementById("safetyNotice");
+    if (notice && !notice.classList.contains("hidden")) {
+      // Not yet accepted: Back leaves the app rather than skipping the notice.
+      if (!safetyAcked()) return false;
+      showSafety(false);
+      return true;
+    }
     const planner = document.getElementById("planner");
     if (planner && !planner.classList.contains("hidden")) { showSetup(true); return true; }
     const faq = document.getElementById("faqPane");
@@ -834,6 +871,7 @@
     return false;
   };
   document.addEventListener("DOMContentLoaded", function () {
+    bindSafety();
     loadPrefs(); loadTrack(); fillLakes(); renderBoatOptions(); bindSetup(); startGps();
     window.addEventListener("pagehide", flushTrack);
     document.addEventListener("visibilitychange", function () {

@@ -785,3 +785,56 @@ button.ghost.accent-btn {
   white-space: nowrap;
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.4);
 }
+
+/* First-launch safety notice */
+.notice-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 5000;
+  background: rgba(8, 10, 14, 0.88);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
+}
+
+.notice-overlay.hidden {
+  display: none;
+}
+
+.notice-card {
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  border-radius: 16px;
+  padding: 1rem 1.1rem;
+  max-width: 30rem;
+  max-height: 100%;
+  overflow: auto;
+  color: var(--ink);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+}
+
+.notice-card h2 {
+  margin: 0 0 0.5rem;
+  color: var(--accent);
+}
+
+.notice-card ul {
+  padding-left: 1.1rem;
+  margin: 0.5rem 0 0.9rem;
+}
+
+.notice-card li {
+  margin-bottom: 0.35rem;
+  line-height: 1.35;
+}
+
+.notice-card button.primary {
+  width: 100%;
+}
+
+.faq-btn {
+  display: block;
+  margin-top: 0.5rem;
+  width: auto;
+}

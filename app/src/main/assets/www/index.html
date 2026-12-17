@@ -9,6 +9,19 @@
   <link rel="stylesheet" href="css/app.css" />
 </head>
 <body>
+  <div id="safetyNotice" class="notice-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="safetyTitle">
+    <div class="notice-card">
+      <h2 id="safetyTitle">Not for navigation</h2>
+      <p>CMG is a trip-planning aid. It is not a chartplotter and must not be used to navigate.</p>
+      <ul>
+        <li>Use official charts (NOAA in the US, CHS in Canada) for depths, shoals, buoys, channels and hazards. CMG has none of them.</li>
+        <li>Shorelines and islands come from OpenStreetMap and are simplified. Small islands, rocks, piers and breakwalls can be missing.</li>
+        <li>Wind forecasts and ETAs are estimates and can be wrong. Currents, waves and leeway are not modelled.</li>
+        <li>You are responsible for your boat and crew. Check the weather and conditions yourself before you go.</li>
+      </ul>
+      <button type="button" class="primary" id="safetyAck">I understand, continue</button>
+    </div>
+  </div>
   <div id="app">
     <header>
       <div class="brand-wrap">
@@ -119,10 +132,14 @@
           </label>
         </div>
 
-        <div class="chip">Planning aid, not a chartplotter. Check NOAA / CHS for depths. Lake Erie uses an OpenStreetMap shoreline and islands and routes around islands. Other waters use a rough outline with no island routing. Legs that cross land are flagged, not rerouted.</div>
+        <div class="chip">Planning aid, not for navigation. Check official NOAA / CHS charts for depths and hazards. Every water uses an OpenStreetMap shoreline and islands (simplified); legs are routed around islands, and a leg that crosses the mainland is flagged, not rerouted.</div>
         <button class="primary" id="openChart" style="width:100%;margin-top:0.3rem">Open chart</button>
       </div>
       <div id="faqPane" class="faq hidden">
+          <div class="faq-card">
+            <h3>Safety notice</h3>
+            <p>CMG is a planning aid, not for navigation. Use official NOAA / CHS charts, check the weather yourself, and expect the shoreline, forecast and ETA to be approximate. <button type="button" class="ghost faq-btn" id="showSafety">Show the safety notice</button></p>
+          </div>
         <div class="faq-card">
           <h3>What is CMG?</h3>
           <p>A trip planner with a live SOG and gold GPS track. Not a chartplotter. Always check NOAA / CHS for depths. CMG does not model currents, leeway, waves or depths.</p>
@@ -185,11 +202,11 @@
         </div>
         <div class="faq-card">
           <h3>Fence vs chart</h3>
-          <p>The dashed lines are the shoreline and island outlines CMG uses as its water / land test. On Lake Erie they come from OpenStreetMap, simplified to about 90 m. Other waters use a rough outline. They are not a chart, depths are not included, and your GPS track ignores them.</p>
+          <p>The dashed lines are the shoreline and island outlines CMG uses as its water / land test. They come from OpenStreetMap: about 90 m simplification on Lake Erie, the other Great Lakes and Chesapeake Bay, and about 10 m on the Ohio inland lakes. They are not a chart, depths are not included, and your GPS track ignores them.</p>
         </div>
         <div class="faq-card">
           <h3>Islands</h3>
-          <p>Lake Erie is routed around its islands (islets under about 0.2 nm across are ignored). Every other lake and Chesapeake Bay uses a rough outline with no islands, so add taps around coves and islands yourself. A leg that still crosses land is flagged, not rerouted.</p>
+          <p>Every water is routed around its OpenStreetMap islands. Small islets are left out to keep the app light: under about 0.02 km² on Erie, Ontario, Michigan and Chesapeake Bay, under about 0.1 km² on Huron and Superior (so most of Georgian Bay's small islands are not in the fence), and under about 0.005 km² on the Ohio lakes. A leg that crosses the mainland, a peninsula or a missing islet is flagged, not rerouted; add a mark to go around it.</p>
         </div>
         <div class="faq-card">
           <h3>GPX</h3>
@@ -201,8 +218,12 @@
         </div>
         <div class="faq-card">
           <h3>Data sources</h3>
-          <p>Wind: Open-Meteo. Map tiles and the Lake Erie shoreline and islands: © OpenStreetMap contributors.</p>
+          <p>Wind: weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a>, licensed CC BY 4.0, used through its free non-commercial API (CMG is free and has no ads). Map tiles, shorelines and islands: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, ODbL. Map library: Leaflet (BSD-2-Clause). CMG itself is free software under the GNU GPL v3.</p>
         </div>
+          <div class="faq-card">
+            <h3>Privacy</h3>
+            <p>CMG has no account, ads or analytics. To get wind it sends Open-Meteo the map centre and up to 12 points along your planned route (as coordinates, with your phone's IP address). Map tiles are downloaded from OpenStreetMap's tile servers, which therefore see the area you view. Your marks, settings, saved forecasts and the GPS track stay on the phone and are never uploaded; Android backup is turned off for the app, so uninstalling CMG deletes them. Location permission is only used for the live SOG, the boat dot and the track.</p>
+          </div>
       </div>
     </section>
     <div id="planner" class="hidden">
@@ -260,6 +281,17 @@
   <script src="vendor/leaflet/leaflet.js"></script>
   <script src="data/lakes.js"></script>
   <script src="data/islands.js"></script>
+  <script src="data/shore-ontario.js"></script>
+  <script src="data/shore-huron.js"></script>
+  <script src="data/shore-michigan.js"></script>
+  <script src="data/shore-superior.js"></script>
+  <script src="data/shore-chesapeake.js"></script>
+  <script src="data/shore-mosquito.js"></script>
+  <script src="data/shore-buckeye.js"></script>
+  <script src="data/shore-alum.js"></script>
+  <script src="data/shore-grand.js"></script>
+  <script src="data/shore-indian.js"></script>
+  <script src="data/shore-guilford.js"></script>
   <script src="js/pois.js"></script>
   <script src="js/geo.js"></script>
   <script src="js/polars.js"></script>
