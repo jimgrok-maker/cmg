@@ -7,7 +7,8 @@ const path = require("path");
 const vm = require("vm");
 
 const WWW = path.join(__dirname, "..", "app", "src", "main", "assets", "www");
-const FILES = ["data/lakes.js", "data/islands.js", "js/pois.js", "js/geo.js", "js/polars.js", "js/wind.js", "js/route.js"];
+const SHORES = fs.readdirSync(path.join(WWW, "data")).filter((f) => /^shore-[a-z]+\.js$/.test(f)).sort().map((f) => "data/" + f);
+const FILES = ["data/lakes.js", "data/islands.js", ...SHORES, "js/pois.js", "js/geo.js", "js/polars.js", "js/wind.js", "js/route.js"];
 
 function load(opts) {
   opts = opts || {};

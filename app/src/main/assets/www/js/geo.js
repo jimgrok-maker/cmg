@@ -89,6 +89,7 @@
   const DOCK_EXIT_NM = 0.2;
   let docks = [];
   function setDocks(list) {
+    wetCache = new Map();
     docks = (list || []).map(function (d) { return { lat: d.lat, lon: d.lon, name: d.name }; });
   }
   function isDock(pt) {
@@ -127,8 +128,24 @@
   // Listed docks sit inside padded keep-off hulls. Allow a short exit or
   // arrival through that hull. A line that stays in the hull longer than
   // DOCK_EXIT_NM is still a crossing.
+  // segmentWet is pure for a given ring, island list and dock list, and the
+  // router asks the same question many times (A* re-checks, hourly splits,
+  // offset alternatives), so answers are memoised until any of those change.
+  const WET_CACHE_MAX = 20000;
+  let wetCache = new Map(), wetRing = null, wetIslands = null;
   function segmentWet(a, b, lakeRing, islands) {
-    if (!a || !b || !inLake(a, lakeRing) || !inLake(b, lakeRing)) return false;
+    if (!a || !b) return false;
+    if (lakeRing !== wetRing || islands !== wetIslands) { wetCache = new Map(); wetRing = lakeRing; wetIslands = islands; }
+    const key = a.lat + "," + a.lon + ";" + b.lat + "," + b.lon;
+    const hit = wetCache.get(key);
+    if (hit !== undefined) return hit;
+    const v = segmentWetUncached(a, b, lakeRing, islands);
+    if (wetCache.size >= WET_CACHE_MAX) wetCache = new Map();
+    wetCache.set(key, v);
+    return v;
+  }
+  function segmentWetUncached(a, b, lakeRing, islands) {
+    if (!inLake(a, lakeRing) || !inLake(b, lakeRing)) return false;
     const dist = haversineNm(a, b);
     let nearIslands = null;
     if (islands && islands.length) {
@@ -156,7 +173,26 @@
     const endIsl = endDock && nearIslands && nearIslands.length ? islandAt(b, nearIslands) : null;
     if (!startDock && !onWater(a, lakeRing, nearIslands)) return false;
     if (!endDock && !onWater(b, lakeRing, nearIslands)) return false;
-    const samples = samplesOnSegment(a, b, Math.max(8, Math.ceil(dist * 30)));
+    const nSamples = Math.max(8, Math.ceil(dist * 30));
+    if (!startIsl && !endIsl) {
+      // No dock-exit allowance applies, so every sample is simply wet or dry
+      // and order does not matter: check a coarse stride first so a long leg
+      // over land fails fast, then fill in (each sample is checked once).
+      const brg = initialBearing(a, b);
+      const useIsl = nearIslands && nearIslands.length;
+      const strides = [64, 8, 1];
+      for (let k = 0; k < strides.length; k++) {
+        const step = strides[k], prev = k ? strides[k - 1] : 0;
+        for (let i = step; i < nSamples; i += step) {
+          if (prev && i % prev === 0) continue;
+          const s = destPoint(a, brg, dist * (i / nSamples));
+          if (!inLake(s, lakeRing)) return false;
+          if (useIsl && islandAt(s, nearIslands)) return false;
+        }
+      }
+      return true;
+    }
+    const samples = samplesOnSegment(a, b, nSamples);
     let leftStart = !startIsl;
     for (let i = 0; i < samples.length; i++) {
       const s = samples[i];

@@ -75,7 +75,14 @@
         if (d < g[u]) { g[u] = d; prev[u] = c; }
       }
     }
-    for (let checks = 0; checks < 3000; checks++) {
+    // Each check is one (memoised) water test; island-dense waters such as
+    // Lake Superior around Isle Royale need many re-parentings, so the budget
+    // scales with the graph, with a wall-clock cap so a blocked leg (mainland
+    // in the way, no wet path) cannot freeze the UI.
+    const budget = Math.min(40000, Math.max(3000, 60 * n));
+    const tStart = Date.now();
+    for (let checks = 0; checks < budget; checks++) {
+      if ((checks & 255) === 255 && Date.now() - tStart > 1500) break;
       let u = -1, best = Infinity;
       for (let i = 0; i < n; i++) if (!done[i] && g[i] + hs[i] < best) { best = g[i] + hs[i]; u = i; }
       if (u < 0) break;
