@@ -9,57 +9,57 @@ window.CMG_LAKES = [
   {
     id: "ontario", name: "Lake Ontario", center: [43.65, -77.75], zoom: 8,
     variationW: 10.8, tz: "America/New_York",
-    ring: [[-79.76,43.25],[-79.85,43.38],[-79.42,43.85],[-78.90,43.90],[-77.90,43.95],[-76.80,44.18],[-76.50,44.26],[-76.15,44.22],[-76.05,44.10],[-76.20,43.85],[-76.50,43.35],[-77.20,43.20],[-77.70,43.18],[-78.20,43.22],[-78.90,43.18],[-79.25,43.08],[-79.76,43.25]]
+    ring: [] // OpenStreetMap shoreline and islands: data/shore-ontario.js
   },
   {
     id: "huron", name: "Lake Huron", center: [44.80, -82.40], zoom: 7,
     variationW: 8.2, tz: "America/New_York",
-    ring: [[-84.78,45.74],[-84.75,45.88],[-84.20,46.05],[-83.40,46.00],[-81.80,46.20],[-80.90,45.95],[-80.40,45.50],[-80.10,44.80],[-81.20,44.70],[-81.70,44.45],[-81.30,43.40],[-82.38,42.98],[-82.46,42.98],[-82.90,43.60],[-83.50,43.90],[-83.90,44.40],[-84.20,45.20],[-84.78,45.74]]
+    ring: [] // OpenStreetMap shoreline and islands: data/shore-huron.js
   },
   {
     id: "michigan", name: "Lake Michigan", center: [43.80, -87.00], zoom: 7,
     variationW: 5.4, tz: "America/Chicago",
-    ring: [[-87.75,41.62],[-87.05,41.70],[-86.50,41.80],[-86.25,42.40],[-86.20,43.20],[-86.40,44.00],[-85.80,44.70],[-85.55,44.70],[-85.00,45.00],[-84.56,45.82],[-84.62,45.90],[-85.60,45.90],[-86.60,45.40],[-87.40,45.20],[-87.80,44.60],[-87.70,43.80],[-87.94,43.03],[-87.90,42.20],[-87.75,41.62]]
+    ring: [] // OpenStreetMap shoreline and islands: data/shore-michigan.js
   },
   {
     id: "superior", name: "Lake Superior", center: [47.70, -87.50], zoom: 7,
     variationW: 4.2, tz: "America/Chicago",
-    ring: [[-92.15,46.70],[-92.12,46.82],[-91.20,46.95],[-90.40,47.40],[-89.40,48.10],[-89.28,48.50],[-88.40,48.80],[-86.50,48.80],[-84.80,47.90],[-84.50,46.70],[-85.00,46.50],[-86.40,46.50],[-87.40,46.50],[-88.10,46.90],[-89.00,46.70],[-90.40,46.60],[-91.50,46.65],[-92.15,46.70]]
+    ring: [] // OpenStreetMap shoreline and islands: data/shore-superior.js
   },
   {
-    id: "chesapeake", name: "Chesapeake Bay", center: [38.40, -76.25], zoom: 8,
+    id: "chesapeake", name: "Chesapeake Bay", center: [38.405, -76.28], zoom: 8,
     variationW: 11.0, tz: "America/New_York",
-    ring: [[-76.00,36.92],[-76.38,36.92],[-76.45,37.20],[-76.45,37.55],[-76.42,37.95],[-76.50,38.20],[-76.55,38.55],[-77.00,38.70],[-76.70,38.95],[-76.64,39.20],[-76.64,39.32],[-76.45,39.45],[-76.10,39.55],[-75.90,39.45],[-76.05,39.15],[-76.15,38.85],[-76.20,38.45],[-76.05,38.10],[-75.95,37.70],[-75.90,37.30],[-75.95,36.98],[-76.00,36.92]]
+    ring: [] // OpenStreetMap shoreline and islands: data/shore-chesapeake.js
   },
   {
-    id: "mosquito", name: "Mosquito Creek Lake", center: [41.39, -80.765], zoom: 12,
+    id: "mosquito", name: "Mosquito Creek Lake", center: [41.392, -80.762], zoom: 12,
     variationW: 8.2, tz: "America/New_York",
-    ring: [[-80.775,41.458],[-80.752,41.456],[-80.748,41.430],[-80.746,41.400],[-80.748,41.365],[-80.752,41.335],[-80.758,41.312],[-80.772,41.310],[-80.778,41.335],[-80.780,41.370],[-80.782,41.410],[-80.780,41.440],[-80.775,41.458]]
+    ring: [] // OpenStreetMap shoreline and islands: data/shore-mosquito.js
   },
   {
     id: "buckeye", name: "Buckeye Lake", center: [39.924, -82.472], zoom: 13,
     variationW: 6.8, tz: "America/New_York",
-    ring: [[-82.520,39.940],[-82.455,39.942],[-82.438,39.928],[-82.448,39.912],[-82.505,39.910],[-82.525,39.922],[-82.520,39.940]]
+    ring: [] // OpenStreetMap shoreline and islands: data/shore-buckeye.js
   },
   {
-    id: "alum", name: "Alum Creek Lake", center: [40.185, -82.958], zoom: 12,
+    id: "alum", name: "Alum Creek Lake", center: [40.189, -82.958], zoom: 12,
     variationW: 6.9, tz: "America/New_York",
-    ring: [[-82.978,40.268],[-82.942,40.265],[-82.938,40.210],[-82.945,40.155],[-82.958,40.136],[-82.978,40.145],[-82.985,40.200],[-82.982,40.250],[-82.978,40.268]]
+    ring: [] // OpenStreetMap shoreline and islands: data/shore-alum.js
   },
   {
-    id: "grand", name: "Grand Lake St. Marys", center: [40.548, -84.506], zoom: 12,
+    id: "grand", name: "Grand Lake St. Marys", center: [40.525, -84.50], zoom: 12,
     variationW: 6.2, tz: "America/New_York",
-    ring: [[-84.585,40.568],[-84.430,40.570],[-84.418,40.545],[-84.430,40.518],[-84.575,40.516],[-84.592,40.540],[-84.585,40.568]]
+    ring: [] // OpenStreetMap shoreline and islands: data/shore-grand.js
   },
   {
     id: "indian", name: "Indian Lake", center: [40.472, -83.882], zoom: 12,
     variationW: 6.5, tz: "America/New_York",
-    ring: [[-83.930,40.505],[-83.848,40.508],[-83.835,40.470],[-83.848,40.445],[-83.910,40.442],[-83.938,40.468],[-83.930,40.505]]
+    ring: [] // OpenStreetMap shoreline and islands: data/shore-indian.js
   },
   {
     id: "guilford", name: "Guilford Lake", center: [40.798, -80.878], zoom: 14,
     variationW: 8.0, tz: "America/New_York",
-    ring: [[-80.902,40.806],[-80.888,40.811],[-80.872,40.808],[-80.860,40.802],[-80.858,40.794],[-80.872,40.788],[-80.890,40.786],[-80.904,40.792],[-80.906,40.800],[-80.902,40.806]]
+    ring: [] // OpenStreetMap shoreline and islands: data/shore-guilford.js
   }
 ];
 function CMGLakeById(id) {

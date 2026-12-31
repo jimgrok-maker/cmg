@@ -341,7 +341,7 @@ test("windLabel preserves build stamp online and preserves STALE + age when offl
   await wait(500);
   const onlineLabel = doc1.getElementById("windLabel").textContent;
   assert.match(onlineLabel, /cells along track/);
-  assert.match(onlineLabel, /build 0\.3\.24/);
+  assert.match(onlineLabel, /build 0\.3\.25/);
   assert.deepEqual(e1, []);
   d1.window.close();
 
@@ -357,7 +357,7 @@ test("windLabel preserves build stamp online and preserves STALE + age when offl
   assert.match(offLabel, /6\.0h stale/);
   assert.match(offLabel, /STALE/);
   assert.match(offLabel, /no forecast cells along track/);
-  assert.match(offLabel, /build 0\.3\.24/);
+  assert.match(offLabel, /build 0\.3\.25/);
   assert.deepEqual(e2, []);
   d2.window.close();
 });
@@ -482,5 +482,38 @@ test("fast-mode no-go leg shows 100% speed >= 4 kn and single non-duplicate moto
   assert.match(warnTxt, /No-go on .* motor at 6 kn is included in the P50/);
   assert.doesNotMatch(warnTxt, /Fastest plan: motor at/, "no duplicate motor warning when all motoring is the no-go leg");
   assert.deepEqual(errs, []);
+  dom.window.close();
+});
+
+test("first-launch safety notice must be accepted once, is remembered, and the FAQ shows it again", { skip }, async () => {
+  const { dom, doc, errs } = await boot({}, async () => { throw new Error("offline"); });
+  const notice = doc.getElementById("safetyNotice");
+  assert.equal(notice.classList.contains("hidden"), false, "shown on first launch");
+  assert.match(notice.textContent, /Not for navigation/);
+  assert.match(notice.textContent, /official charts/);
+  assert.equal(dom.window.CMGOnBack(), false, "Back does not skip an unaccepted notice");
+  doc.getElementById("safetyAck").click();
+  assert.equal(notice.classList.contains("hidden"), true, "hidden after accepting");
+  assert.equal(dom.window.localStorage.getItem("cmg.safety.ack.v1"), "1");
+  doc.getElementById("tabFaq").click();
+  doc.getElementById("showSafety").click();
+  assert.equal(notice.classList.contains("hidden"), false, "FAQ shows it again");
+  assert.equal(dom.window.CMGOnBack(), true, "Back closes it once accepted");
+  assert.equal(notice.classList.contains("hidden"), true);
+  assert.deepEqual(errs, []);
+  dom.window.close();
+  const again = await boot({ "cmg.safety.ack.v1": "1" }, async () => { throw new Error("offline"); });
+  assert.equal(again.doc.getElementById("safetyNotice").classList.contains("hidden"), true, "not shown again after acceptance");
+  again.dom.window.close();
+});
+
+test("FAQ has the privacy note and the new data-source credits; Setup no longer calls other waters rough", { skip }, async () => {
+  const { dom, doc } = await boot({ "cmg.safety.ack.v1": "1" }, async () => { throw new Error("offline"); });
+  const faq = doc.getElementById("faqPane").textContent;
+  for (const s of ["Privacy", "map centre and up to 12 points", "see the area you view", "stay on the phone", "backup is turned off", "CC BY 4.0", "non-commercial", "GNU GPL v3", "Safety notice"]) assert.ok(faq.includes(s), s);
+  assert.doesNotMatch(faq, /rough outline/);
+  const setup = doc.getElementById("setupPane").textContent;
+  assert.doesNotMatch(setup, /rough outline/);
+  assert.match(setup, /Every water uses an OpenStreetMap shoreline and islands/);
   dom.window.close();
 });

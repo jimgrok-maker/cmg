@@ -1,7 +1,7 @@
 (function (w) {
   // Build stamp: shown in the wind label so a sideloaded APK can be told
   // apart from older ones without opening DevTools.
-  const BUILD = "0.3.24"; // keep in sync with versionName in app/build.gradle.kts (checked by tests)
+  const BUILD = "0.3.25"; // keep in sync with versionName in app/build.gradle.kts (checked by tests)
   const KEY = "cmg.wind.cache";
   const FIELD_KEY = "cmg.wind.field";
   const FETCH_TIMEOUT_MS = 12000;

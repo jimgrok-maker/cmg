@@ -1,18 +1,30 @@
 # CMG — Course Made Good
 
-Android sailing **trip planner** with a live SOG and gold GPS track. Not a website. Not a chartplotter.
+Android sailing **trip planner** with a live SOG and gold GPS track. Not a website. **Not a chartplotter and not for navigation.**
 
-Tap marks on an OSM map, get a polar-based course-made-good estimate from forecast wind, and see whether each leg stays on the water. Legs that cross land are flagged. Always check official NOAA / CHS depths before you go.
+Tap marks on an OpenStreetMap chart, get a polar-based course-made-good estimate from forecast wind, and see whether each leg stays on the water. Legs that cross land are flagged. Always check official NOAA / CHS charts for depths and hazards before you go.
 
-**Current build:** `0.3.24` (`versionCode` 45) · package `com.cmg.erie` · debug-signed.
+**Current build:** `0.3.25` (`versionCode` 46) · package `com.cmg.erie` · release APK `cmg-0.3.25.apk`.
 
-## Install
+## Download and install
 
-1. Repo → **Actions** → latest green **Build APK** run.
-2. Download the artifact **cmg-apk**. The file inside is `cmg-0.3.24-debug.apk`.
-3. On the phone, allow install from this source and tap the APK.
+1. Open the repo's **[Releases](https://github.com/jimgrok-maker/cmg/releases)** page (no GitHub account needed) and download `cmg-<version>.apk` from the latest release. A `.sha256` file is attached if you want to check the download.
+2. On the phone, open the APK and allow installs from that app (browser or Files) when Android asks. Play Protect may warn that the app is from an unknown developer; choose to install anyway only if you got the APK from the Releases page above.
+3. Updates: download the newer APK from Releases and install it over the old one. Your marks and settings are kept.
 
-Push to `main` or **Actions → Build APK → Run workflow** to rebuild.
+**Coming from an older debug build (0.3.24 or earlier)?** Those were signed with a throwaway debug key, and Android will not install the release build over them. Uninstall the old CMG once, then install the release APK. (This deletes the marks and track saved by the old build.) After that, every release is signed with the same key and updates install normally.
+
+Developers: pushes to `main` and pull requests still build a debug APK as an Actions artifact (**cmg-apk**, needs a GitHub login, expires after 90 days). Pushing a tag `v<versionName>` (for example `v0.3.25`) builds the signed release APK and publishes the GitHub Release.
+
+## How to use
+
+1. **First launch:** read the safety notice and tap *I understand, continue* (it is shown once; FAQ → Safety notice shows it again). Allow location if you want live SOG and the GPS track.
+2. **Setup:** pick the water, wind source (HRRR is the default; use GFS or ECMWF for trips more than about 2 days out, or Manual to type your own wind), boat, motor speed and plan (*Maximize sailing time* or *Maximize fastest time*). Tap **Open chart**.
+3. **Plan:** tap the map to drop marks, or pick a *Listed mark* (harbors, placed just off each harbor in open water). The route draws color-coded by true wind angle; legs too close to the wind get planned tacks, and legs that are routed around islands get extra points.
+4. **Read it:** the panel shows distance, P50 / P90 ETA, % of time at 2 and 4 kn and whether the motor is used. Warnings say when a leg crosses land (add a mark to go around), sits in the no-go zone, has no forecast, or has no wind.
+5. **Departure:** set *Leave at* to plan a later start; every forecast hour and the ETA shift with it.
+6. **Export:** *Export GPX* shares the route (marks, island detours and tack points) through the Android share sheet, for example to OpenCPN.
+7. **Underway:** the gold line is your GPS track; after about 20 minutes moving, CMG compares live SOG with the plan.
 
 ## What it does now
 
@@ -20,7 +32,7 @@ Push to `main` or **Actions → Build APK → Run workflow** to rebuild.
 
 Setup picker: Great Lakes (Erie, Ontario, Huron, Michigan, Superior), Chesapeake Bay, and the big Ohio inland lakes (Mosquito Creek, Buckeye, Alum Creek, Grand Lake St. Marys, Indian, Guilford).
 
-Each water has a hairline outline used only as a wet/dry test for planned legs. Lake Erie uses an OpenStreetMap shoreline (about 90 m simplification) and 177 OSM islands, and routes around them; marks are placed in the water just off their harbors. Every other water uses a rough hand-drawn outline with no islands. Shoreline and island data © OpenStreetMap contributors (ODbL).
+Every water uses an OpenStreetMap shoreline and OpenStreetMap islands as its wet/dry test, and legs are routed around islands. Shorelines are simplified to about 90 m on the Great Lakes and Chesapeake Bay and about 10 m on the Ohio lakes. Small islets are left out (under about 0.02 km² on Erie, Ontario, Michigan and Chesapeake Bay, 0.1 km² on Huron and Superior, 0.005 km² on the Ohio lakes), so most of Georgian Bay's small islands are not in the fence. Listed marks sit in open water just off their harbors; on Chesapeake Bay the river harbors (Annapolis, Baltimore, Norfolk) are represented by marks at the river mouths, and Lake Michigan's Mackinac mark is in the Straits west of the bridge. A leg that crosses the mainland or a peninsula is flagged, not rerouted. Data: `app/src/main/assets/www/data/` (`islands.js` and the Erie ring in `lakes.js`; `shore-<water>.js` for the others, generated by `tools/gen-shores.py`).
 
 ### Wind
 
@@ -46,8 +58,24 @@ HUD: live SOG, planned average, time to dest. Gold line is the GPS track. SOG vs
 
 ## What it does not do
 
-- Official depths, buoys, or ENC
+- Navigation. Official depths, buoys, channels, or ENC
 - Currents, leeway, waves, seiche, or a lake breeze smaller than about 8 nm
 - A racing router (tacks are planned per leg; mainland obstacles are flagged, not routed around)
 - Offset 8 nm is on the planner: rhumb vs one windward mark vs one leeward mark. Not a new router.
 - Daylight / sunset gate — parked
+
+## Privacy
+
+CMG has no account, ads or analytics.
+
+- **Open-Meteo** receives the map centre and up to 12 points along your planned route (coordinates, plus your phone's IP address) to return the wind forecast.
+- **OpenStreetMap's tile servers** receive requests for the map tiles you view, so they see the area you look at.
+- Your **GPS track, marks, settings and saved forecasts stay on the phone** and are never uploaded. Android backup is turned off for the app, so uninstalling deletes them.
+- Location permission is used only for the live SOG, the boat dot and the track, and only while the app is open.
+
+## License and credits
+
+- CMG is free software under the **GNU General Public License v3.0** ([LICENSE](LICENSE)). You may use, share and modify it; modified versions you distribute must also be GPL-3.0 with source available.
+- **Map tiles, shorelines and islands:** © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), Open Database License (ODbL).
+- **Wind:** weather data by [Open-Meteo.com](https://open-meteo.com/), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). CMG uses Open-Meteo's free API, which is for non-commercial use only (limits: 10,000 calls/day, 5,000/hour, 600/minute). Any paid or ad-supported version of CMG would need an Open-Meteo API subscription.
+- **Map library:** [Leaflet](https://leafletjs.com/) 1.9.4, BSD-2-Clause ([app/src/main/assets/www/vendor/leaflet/LICENSE](app/src/main/assets/www/vendor/leaflet/LICENSE)).
